@@ -256,7 +256,6 @@ router.delete('/villages/:id', async (req, res) => {
 router.get('/employees', async (req, res) => {
   try {
     const employees = await User.find({ role: 'panchayat' })
-      .select('-password')
       .populate('district', 'name code')
       .populate('panchayat', 'name code')
       .sort({ createdAt: -1 });
@@ -268,10 +267,10 @@ router.get('/employees', async (req, res) => {
 
 router.post('/employees', async (req, res) => {
   try {
-    const { name, email, password, phone, district, panchayat, employeeCode } = req.body;
-    if (!name || !email || !password || !district || !panchayat) {
+    const { name, email, phone, district, panchayat, employeeCode } = req.body;
+    if (!name || !email || !district || !panchayat) {
       return res.status(400).json({
-        message: 'Name, email, password, district, and panchayat are required',
+        message: 'Name, email, district, and panchayat are required',
       });
     }
 
@@ -280,10 +279,12 @@ router.post('/employees', async (req, res) => {
       return res.status(400).json({ message: 'An account with this email already exists' });
     }
 
+    const autoPassword = Math.random().toString(36).slice(-8);
+
     const employee = await User.create({
       name,
       email,
-      password,
+      password: autoPassword,
       phone,
       role: 'panchayat',
       district,
@@ -292,7 +293,6 @@ router.post('/employees', async (req, res) => {
     });
 
     const populated = await User.findById(employee._id)
-      .select('-password')
       .populate('district', 'name code')
       .populate('panchayat', 'name code');
 

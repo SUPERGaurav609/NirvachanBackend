@@ -4,7 +4,11 @@ import fs from 'fs';
 import path from 'path';
 import { protect, adminOnly } from '../middleware/auth.js';
 import District from '../models/District.js';
+import Block from '../models/Block.js';
 import Panchayat from '../models/Panchayat.js';
+import PollingCenter from '../models/PollingCenter.js';
+import PollingBooth from '../models/PollingBooth.js';
+import Ward from '../models/Ward.js';
 import Village from '../models/Village.js';
 import User from '../models/User.js';
 import NirvachanData from '../models/NirvachanData.js';
@@ -135,6 +139,260 @@ router.delete('/districts/:id', async (req, res) => {
     const district = await District.findByIdAndDelete(req.params.id);
     if (!district) return res.status(404).json({ message: 'District not found' });
     res.json({ message: 'District deleted' });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// ================= BLOCKS (VIKAS KHAND) =================
+router.get('/blocks', async (req, res) => {
+  try {
+    const filter = {};
+    if (req.query.district) filter.district = req.query.district;
+    const blocks = await Block.find(filter).populate('district', 'name code').sort({ name: 1 });
+    res.json(blocks);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.post('/blocks', async (req, res) => {
+  try {
+    const { name, code, district } = req.body;
+    if (!name || !district) return res.status(400).json({ message: 'Block name and district are required' });
+    const created = await Block.create({ name, code, district, createdBy: req.user._id });
+    const populated = await created.populate('district', 'name code');
+    res.status(201).json(populated);
+  } catch (error) {
+    res.status(400).json({ message: error.code === 11000 ? 'Block already exists in this district' : error.message });
+  }
+});
+
+router.put('/blocks/:id', async (req, res) => {
+  try {
+    const { name, code, district } = req.body;
+    const updated = await Block.findByIdAndUpdate(
+      req.params.id,
+      { name, code, district },
+      { new: true, runValidators: true }
+    ).populate('district', 'name code');
+    if (!updated) return res.status(404).json({ message: 'Block not found' });
+    res.json(updated);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
+router.delete('/blocks/:id', async (req, res) => {
+  try {
+    const deleted = await Block.findByIdAndDelete(req.params.id);
+    if (!deleted) return res.status(404).json({ message: 'Block not found' });
+    res.json({ message: 'Block deleted' });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// ================= POLLING CENTERS (MATDAN KENDRA) =================
+router.get('/polling-centers', async (req, res) => {
+  try {
+    const filter = {};
+    if (req.query.district) filter.district = req.query.district;
+    if (req.query.panchayat) filter.panchayat = req.query.panchayat;
+    const centers = await PollingCenter.find(filter)
+      .populate('district', 'name code')
+      .populate('block', 'name code')
+      .populate('panchayat', 'name code')
+      .sort({ name: 1 });
+    res.json(centers);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.post('/polling-centers', async (req, res) => {
+  try {
+    const { name, code, district, block, panchayat } = req.body;
+    if (!name || !district || !panchayat) {
+      return res.status(400).json({ message: 'Name, district, and panchayat are required' });
+    }
+    const created = await PollingCenter.create({
+      name,
+      code,
+      district,
+      block: block || null,
+      panchayat,
+      createdBy: req.user._id,
+    });
+    const populated = await PollingCenter.findById(created._id)
+      .populate('district', 'name code')
+      .populate('block', 'name code')
+      .populate('panchayat', 'name code');
+    res.status(201).json(populated);
+  } catch (error) {
+    res.status(400).json({ message: error.code === 11000 ? 'Polling Center already exists' : error.message });
+  }
+});
+
+router.put('/polling-centers/:id', async (req, res) => {
+  try {
+    const { name, code, district, block, panchayat } = req.body;
+    const updated = await PollingCenter.findByIdAndUpdate(
+      req.params.id,
+      { name, code, district, block: block || null, panchayat },
+      { new: true, runValidators: true }
+    )
+      .populate('district', 'name code')
+      .populate('block', 'name code')
+      .populate('panchayat', 'name code');
+    if (!updated) return res.status(404).json({ message: 'Polling Center not found' });
+    res.json(updated);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
+router.delete('/polling-centers/:id', async (req, res) => {
+  try {
+    const deleted = await PollingCenter.findByIdAndDelete(req.params.id);
+    if (!deleted) return res.status(404).json({ message: 'Polling Center not found' });
+    res.json({ message: 'Polling Center deleted' });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// ================= POLLING BOOTHS (MATDAN STHAL) =================
+router.get('/polling-booths', async (req, res) => {
+  try {
+    const filter = {};
+    if (req.query.pollingCenter) filter.pollingCenter = req.query.pollingCenter;
+    const booths = await PollingBooth.find(filter)
+      .populate('district', 'name code')
+      .populate('panchayat', 'name code')
+      .populate('pollingCenter', 'name code')
+      .sort({ name: 1 });
+    res.json(booths);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.post('/polling-booths', async (req, res) => {
+  try {
+    const { name, code, district, panchayat, pollingCenter } = req.body;
+    if (!name || !district || !panchayat || !pollingCenter) {
+      return res.status(400).json({ message: 'Name, district, panchayat, and polling center are required' });
+    }
+    const created = await PollingBooth.create({
+      name,
+      code,
+      district,
+      panchayat,
+      pollingCenter,
+      createdBy: req.user._id,
+    });
+    const populated = await PollingBooth.findById(created._id)
+      .populate('district', 'name code')
+      .populate('panchayat', 'name code')
+      .populate('pollingCenter', 'name code');
+    res.status(201).json(populated);
+  } catch (error) {
+    res.status(400).json({ message: error.code === 11000 ? 'Polling Booth already exists' : error.message });
+  }
+});
+
+router.put('/polling-booths/:id', async (req, res) => {
+  try {
+    const { name, code, district, panchayat, pollingCenter } = req.body;
+    const updated = await PollingBooth.findByIdAndUpdate(
+      req.params.id,
+      { name, code, district, panchayat, pollingCenter },
+      { new: true, runValidators: true }
+    )
+      .populate('district', 'name code')
+      .populate('panchayat', 'name code')
+      .populate('pollingCenter', 'name code');
+    if (!updated) return res.status(404).json({ message: 'Polling Booth not found' });
+    res.json(updated);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
+router.delete('/polling-booths/:id', async (req, res) => {
+  try {
+    const deleted = await PollingBooth.findByIdAndDelete(req.params.id);
+    if (!deleted) return res.status(404).json({ message: 'Polling Booth not found' });
+    res.json({ message: 'Polling Booth deleted' });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// ================= WARDS =================
+router.get('/wards', async (req, res) => {
+  try {
+    const filter = {};
+    if (req.query.panchayat) filter.panchayat = req.query.panchayat;
+    const wards = await Ward.find(filter)
+      .populate('district', 'name code')
+      .populate('panchayat', 'name code')
+      .populate('pollingCenter', 'name code')
+      .sort({ wardNumber: 1 });
+    res.json(wards);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.post('/wards', async (req, res) => {
+  try {
+    const { wardNumber, attachedWard, district, panchayat, pollingCenter } = req.body;
+    if (!wardNumber || !district || !panchayat) {
+      return res.status(400).json({ message: 'Ward number, district, and panchayat are required' });
+    }
+    const created = await Ward.create({
+      wardNumber,
+      attachedWard,
+      district,
+      panchayat,
+      pollingCenter: pollingCenter || null,
+      createdBy: req.user._id,
+    });
+    const populated = await Ward.findById(created._id)
+      .populate('district', 'name code')
+      .populate('panchayat', 'name code')
+      .populate('pollingCenter', 'name code');
+    res.status(201).json(populated);
+  } catch (error) {
+    res.status(400).json({ message: error.code === 11000 ? 'Ward already exists in this panchayat' : error.message });
+  }
+});
+
+router.put('/wards/:id', async (req, res) => {
+  try {
+    const { wardNumber, attachedWard, district, panchayat, pollingCenter } = req.body;
+    const updated = await Ward.findByIdAndUpdate(
+      req.params.id,
+      { wardNumber, attachedWard, district, panchayat, pollingCenter: pollingCenter || null },
+      { new: true, runValidators: true }
+    )
+      .populate('district', 'name code')
+      .populate('panchayat', 'name code')
+      .populate('pollingCenter', 'name code');
+    if (!updated) return res.status(404).json({ message: 'Ward not found' });
+    res.json(updated);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
+router.delete('/wards/:id', async (req, res) => {
+  try {
+    const deleted = await Ward.findByIdAndDelete(req.params.id);
+    if (!deleted) return res.status(404).json({ message: 'Ward not found' });
+    res.json({ message: 'Ward deleted' });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -422,7 +680,11 @@ router.get('/nirvachan-data', async (req, res) => {
 
     const data = await NirvachanData.find(filter)
       .populate('district', 'name')
+      .populate('block', 'name')
       .populate('panchayat', 'name')
+      .populate('pollingCenter', 'name')
+      .populate('pollingBooth', 'name')
+      .populate('ward', 'wardNumber attachedWard')
       .populate('village', 'name')
       .populate('addedBy', 'name email employeeCode')
       .populate('reviewedBy', 'name')

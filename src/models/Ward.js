@@ -12,6 +12,4 @@ const wardSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-wardSchema.index({ wardNumber: 1, panchayat: 1 }, { unique: true });
-
 export default mongoose.model('Ward', wardSchema);

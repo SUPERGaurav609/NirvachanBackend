@@ -12,6 +12,7 @@ const userSchema = new mongoose.Schema(
     district: { type: mongoose.Schema.Types.ObjectId, ref: 'District', default: null },
     panchayat: { type: mongoose.Schema.Types.ObjectId, ref: 'Panchayat', default: null },
     employeeCode: { type: String, trim: true, default: '' },
+    signature: { type: String, default: '' },
     isActive: { type: Boolean, default: true },
   },
   { timestamps: true }

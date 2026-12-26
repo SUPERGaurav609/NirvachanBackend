@@ -60,12 +60,13 @@ router.get('/profile', protect, async (req, res) => {
 // PUT /api/auth/profile
 router.put('/profile', protect, async (req, res) => {
   try {
-    const { name, phone } = req.body;
+    const { name, phone, signature } = req.body;
     const user = await User.findById(req.user._id);
     if (!user) return res.status(404).json({ message: 'User not found' });
 
     if (name) user.name = name;
     if (phone !== undefined) user.phone = phone;
+    if (signature !== undefined) user.signature = signature;
     await user.save();
 
     const updated = await User.findById(user._id)

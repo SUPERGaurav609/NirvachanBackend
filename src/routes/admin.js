@@ -735,14 +735,14 @@ router.post('/bulk-uploads', upload.single('pdf'), async (req, res) => {
         const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
         const docs = [];
         for (const line of lines) {
-          const match = line.match(/^(\d+)\s+(\S+)\s+(.+?)\s+(पु|म|अ|Male|Female|M|F|čĲ|đ)\s+(\d{2,3})$/i);
+          const match = line.match(/^(\d+)\s+(\S+)\s+(.+?)\s+(\S{1,4})\s+(\d{2,3})$/);
           if (match) {
             const parts = match[3].trim().split(/\s+/);
             const mid = Math.ceil(parts.length / 2);
             const voterName = parts.slice(0, mid).join(' ');
             const relativeName = parts.slice(mid).join(' ');
             const gRaw = match[4];
-            const gender = gRaw === 'पु' || gRaw === 'M' || gRaw === 'Male' || gRaw === 'čĲ' ? 'Male' : 'Female';
+            const gender = gRaw === 'पु' || gRaw === 'M' || gRaw === 'Male' || gRaw.includes('č') ? 'Male' : 'Female';
             docs.push({
               voterName: voterName || match[3],
               relativeName,

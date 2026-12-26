@@ -617,7 +617,7 @@ router.get('/employees', async (req, res) => {
 
 router.post('/employees', async (req, res) => {
   try {
-    const { name, email, phone, district, panchayat, employeeCode } = req.body;
+    const { name, email, phone, district, panchayat, employeeCode, signature } = req.body;
     if (!name || !email || !district || !panchayat) {
       return res.status(400).json({
         message: 'Name, email, district, and panchayat are required',
@@ -640,6 +640,7 @@ router.post('/employees', async (req, res) => {
       district,
       panchayat,
       employeeCode: employeeCode || `EMP-${Date.now().toString().slice(-5)}`,
+      signature: signature || '',
     });
 
     const populated = await User.findById(employee._id)
@@ -654,7 +655,7 @@ router.post('/employees', async (req, res) => {
 
 router.put('/employees/:id', async (req, res) => {
   try {
-    const { name, email, password, phone, district, panchayat, employeeCode, isActive } = req.body;
+    const { name, email, password, phone, district, panchayat, employeeCode, isActive, signature } = req.body;
     const employee = await User.findOne({ _id: req.params.id, role: 'panchayat' });
     if (!employee) return res.status(404).json({ message: 'Employee not found' });
 
@@ -664,6 +665,7 @@ router.put('/employees/:id', async (req, res) => {
     if (district) employee.district = district;
     if (panchayat) employee.panchayat = panchayat;
     if (employeeCode !== undefined) employee.employeeCode = employeeCode;
+    if (signature !== undefined) employee.signature = signature;
     if (isActive !== undefined) employee.isActive = isActive;
     if (password && password.trim().length >= 6) {
       employee.password = password;

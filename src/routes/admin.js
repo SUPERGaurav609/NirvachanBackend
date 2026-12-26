@@ -149,7 +149,11 @@ router.get('/blocks', async (req, res) => {
   try {
     const filter = {};
     if (req.query.district) filter.district = req.query.district;
-    const blocks = await Block.find(filter).populate('district', 'name code').sort({ name: 1 });
+    if (req.query.panchayat) filter.panchayat = req.query.panchayat;
+    const blocks = await Block.find(filter)
+      .populate('district', 'name code')
+      .populate('panchayat', 'name code')
+      .sort({ name: 1 });
     res.json(blocks);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -158,10 +162,12 @@ router.get('/blocks', async (req, res) => {
 
 router.post('/blocks', async (req, res) => {
   try {
-    const { name, code, district } = req.body;
+    const { name, code, district, panchayat } = req.body;
     if (!name || !district) return res.status(400).json({ message: 'Block name and district are required' });
-    const created = await Block.create({ name, code, district, createdBy: req.user._id });
-    const populated = await created.populate('district', 'name code');
+    const created = await Block.create({ name, code, district, panchayat: panchayat || null, createdBy: req.user._id });
+    const populated = await Block.findById(created._id)
+      .populate('district', 'name code')
+      .populate('panchayat', 'name code');
     res.status(201).json(populated);
   } catch (error) {
     res.status(400).json({ message: error.code === 11000 ? 'Block already exists in this district' : error.message });
@@ -170,12 +176,14 @@ router.post('/blocks', async (req, res) => {
 
 router.put('/blocks/:id', async (req, res) => {
   try {
-    const { name, code, district } = req.body;
+    const { name, code, district, panchayat } = req.body;
     const updated = await Block.findByIdAndUpdate(
       req.params.id,
-      { name, code, district },
+      { name, code, district, panchayat: panchayat || null },
       { new: true, runValidators: true }
-    ).populate('district', 'name code');
+    )
+      .populate('district', 'name code')
+      .populate('panchayat', 'name code');
     if (!updated) return res.status(404).json({ message: 'Block not found' });
     res.json(updated);
   } catch (error) {

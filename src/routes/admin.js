@@ -717,16 +717,57 @@ router.post('/bulk-uploads', upload.single('pdf'), async (req, res) => {
       return res.status(400).json({ message: 'Please upload a PDF file' });
     }
 
-    const { district, panchayat, village } = req.body;
+    const { district, panchayat, block, gramPanchayat, pollingCenter, pollingBooth, ward, village } = req.body;
     let extractedPages = 0;
     let extractedTextPreview = '';
+    let recordsImported = 0;
 
     try {
       const pdfParse = (await import('pdf-parse/lib/pdf-parse.js')).default;
       const dataBuffer = fs.readFileSync(req.file.path);
       const pdfData = await pdfParse(dataBuffer);
       extractedPages = pdfData.numpages || 0;
-      extractedTextPreview = (pdfData.text || '').trim().slice(0, 600);
+      const rawText = (pdfData.text || '').trim();
+      extractedTextPreview = rawText.slice(0, 600);
+
+      // Extract voter rows: <serial> <houseNo> <name> <relativeName> <gender> <age>
+      if (district && panchayat && rawText) {
+        const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        const docs = [];
+        for (const line of lines) {
+          const match = line.match(/^(\d+)\s+(\S+)\s+(.+?)\s+(पु|म|अ|Male|Female|M|F|čĲ|đ)\s+(\d{2,3})$/i);
+          if (match) {
+            const parts = match[3].trim().split(/\s+/);
+            const mid = Math.ceil(parts.length / 2);
+            const voterName = parts.slice(0, mid).join(' ');
+            const relativeName = parts.slice(mid).join(' ');
+            const gRaw = match[4];
+            const gender = gRaw === 'पु' || gRaw === 'M' || gRaw === 'Male' || gRaw === 'čĲ' ? 'Male' : 'Female';
+            docs.push({
+              voterName: voterName || match[3],
+              relativeName,
+              houseNumber: match[2],
+              gender,
+              age: Math.max(18, Math.min(120, Number(match[5]) || 18)),
+              actionType: 'NEW_ADD',
+              status: 'APPROVED',
+              district,
+              panchayat,
+              block: block || null,
+              gramPanchayat: gramPanchayat || null,
+              pollingCenter: pollingCenter || null,
+              pollingBooth: pollingBooth || null,
+              ward: ward || null,
+              village: village || null,
+              addedBy: req.user._id,
+            });
+          }
+        }
+        if (docs.length > 0) {
+          await NirvachanData.insertMany(docs);
+          recordsImported = docs.length;
+        }
+      }
     } catch {
       extractedTextPreview = 'PDF uploaded successfully (text preview unavailable).';
     }
@@ -741,6 +782,7 @@ router.post('/bulk-uploads', upload.single('pdf'), async (req, res) => {
       village: village || null,
       extractedPages,
       extractedTextPreview,
+      recordsImported,
       uploadedBy: req.user._id,
     });
 

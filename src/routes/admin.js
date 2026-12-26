@@ -5,6 +5,7 @@ import path from 'path';
 import { protect, adminOnly } from '../middleware/auth.js';
 import District from '../models/District.js';
 import Block from '../models/Block.js';
+import GramPanchayat from '../models/GramPanchayat.js';
 import Panchayat from '../models/Panchayat.js';
 import PollingCenter from '../models/PollingCenter.js';
 import PollingBooth from '../models/PollingBooth.js';
@@ -196,6 +197,75 @@ router.delete('/blocks/:id', async (req, res) => {
     const deleted = await Block.findByIdAndDelete(req.params.id);
     if (!deleted) return res.status(404).json({ message: 'Block not found' });
     res.json({ message: 'Block deleted' });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// ================= GRAM PANCHAYATS =================
+router.get('/gram-panchayats', async (req, res) => {
+  try {
+    const filter = {};
+    if (req.query.block) filter.block = req.query.block;
+    if (req.query.panchayat) filter.panchayat = req.query.panchayat;
+    const gps = await GramPanchayat.find(filter)
+      .populate('district', 'name code')
+      .populate('panchayat', 'name code')
+      .populate('block', 'name code')
+      .sort({ name: 1 });
+    res.json(gps);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+router.post('/gram-panchayats', async (req, res) => {
+  try {
+    const { name, code, district, panchayat, block } = req.body;
+    if (!name || !district || !block) {
+      return res.status(400).json({ message: 'Name, district, and block are required' });
+    }
+    const created = await GramPanchayat.create({
+      name,
+      code,
+      district,
+      panchayat: panchayat || null,
+      block,
+      createdBy: req.user._id,
+    });
+    const populated = await GramPanchayat.findById(created._id)
+      .populate('district', 'name code')
+      .populate('panchayat', 'name code')
+      .populate('block', 'name code');
+    res.status(201).json(populated);
+  } catch (error) {
+    res.status(400).json({ message: error.code === 11000 ? 'Gram Panchayat already exists in this block' : error.message });
+  }
+});
+
+router.put('/gram-panchayats/:id', async (req, res) => {
+  try {
+    const { name, code, district, panchayat, block } = req.body;
+    const updated = await GramPanchayat.findByIdAndUpdate(
+      req.params.id,
+      { name, code, district, panchayat: panchayat || null, block },
+      { new: true, runValidators: true }
+    )
+      .populate('district', 'name code')
+      .populate('panchayat', 'name code')
+      .populate('block', 'name code');
+    if (!updated) return res.status(404).json({ message: 'Gram Panchayat not found' });
+    res.json(updated);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
+router.delete('/gram-panchayats/:id', async (req, res) => {
+  try {
+    const deleted = await GramPanchayat.findByIdAndDelete(req.params.id);
+    if (!deleted) return res.status(404).json({ message: 'Gram Panchayat not found' });
+    res.json({ message: 'Gram Panchayat deleted' });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -468,6 +538,8 @@ router.get('/villages', async (req, res) => {
     const villages = await Village.find(filter)
       .populate('district', 'name code')
       .populate('panchayat', 'name code')
+      .populate('block', 'name code')
+      .populate('gramPanchayat', 'name code')
       .sort({ name: 1 });
     res.json(villages);
   } catch (error) {
@@ -477,14 +549,24 @@ router.get('/villages', async (req, res) => {
 
 router.post('/villages', async (req, res) => {
   try {
-    const { name, code, district, panchayat } = req.body;
+    const { name, code, district, panchayat, block, gramPanchayat } = req.body;
     if (!name || !district || !panchayat) {
       return res.status(400).json({ message: 'Village name, district, and panchayat are required' });
     }
-    const created = await Village.create({ name, code, district, panchayat, createdBy: req.user._id });
+    const created = await Village.create({
+      name,
+      code,
+      district,
+      panchayat,
+      block: block || null,
+      gramPanchayat: gramPanchayat || null,
+      createdBy: req.user._id,
+    });
     const populated = await Village.findById(created._id)
       .populate('district', 'name code')
-      .populate('panchayat', 'name code');
+      .populate('panchayat', 'name code')
+      .populate('block', 'name code')
+      .populate('gramPanchayat', 'name code');
     res.status(201).json(populated);
   } catch (error) {
     res.status(400).json({ message: error.code === 11000 ? 'Village already exists in this panchayat' : error.message });
@@ -493,14 +575,16 @@ router.post('/villages', async (req, res) => {
 
 router.put('/villages/:id', async (req, res) => {
   try {
-    const { name, code, district, panchayat } = req.body;
+    const { name, code, district, panchayat, block, gramPanchayat } = req.body;
     const updated = await Village.findByIdAndUpdate(
       req.params.id,
-      { name, code, district, panchayat },
+      { name, code, district, panchayat, block: block || null, gramPanchayat: gramPanchayat || null },
       { new: true, runValidators: true }
     )
       .populate('district', 'name code')
-      .populate('panchayat', 'name code');
+      .populate('panchayat', 'name code')
+      .populate('block', 'name code')
+      .populate('gramPanchayat', 'name code');
     if (!updated) return res.status(404).json({ message: 'Village not found' });
     res.json(updated);
   } catch (error) {

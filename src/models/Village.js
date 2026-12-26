@@ -6,6 +6,8 @@ const villageSchema = new mongoose.Schema(
     code: { type: String, trim: true, default: '' },
     district: { type: mongoose.Schema.Types.ObjectId, ref: 'District', required: true },
     panchayat: { type: mongoose.Schema.Types.ObjectId, ref: 'Panchayat', required: true },
+    block: { type: mongoose.Schema.Types.ObjectId, ref: 'Block', default: null },
+    gramPanchayat: { type: mongoose.Schema.Types.ObjectId, ref: 'GramPanchayat', default: null },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   },
   { timestamps: true }

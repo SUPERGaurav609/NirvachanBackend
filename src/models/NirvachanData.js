@@ -22,6 +22,7 @@ const nirvachanDataSchema = new mongoose.Schema(
     remarks: { type: String, trim: true, default: '' },
     district: { type: mongoose.Schema.Types.ObjectId, ref: 'District', required: true },
     block: { type: mongoose.Schema.Types.ObjectId, ref: 'Block', default: null },
+    gramPanchayat: { type: mongoose.Schema.Types.ObjectId, ref: 'GramPanchayat', default: null },
     panchayat: { type: mongoose.Schema.Types.ObjectId, ref: 'Panchayat', required: true },
     pollingCenter: { type: mongoose.Schema.Types.ObjectId, ref: 'PollingCenter', default: null },
     pollingBooth: { type: mongoose.Schema.Types.ObjectId, ref: 'PollingBooth', default: null },

@@ -2,6 +2,7 @@ import express from 'express';
 import { protect, panchayatOnly } from '../middleware/auth.js';
 import Village from '../models/Village.js';
 import Block from '../models/Block.js';
+import GramPanchayat from '../models/GramPanchayat.js';
 import PollingCenter from '../models/PollingCenter.js';
 import PollingBooth from '../models/PollingBooth.js';
 import Ward from '../models/Ward.js';
@@ -68,14 +69,15 @@ router.get('/masters', async (req, res) => {
   try {
     const districtId = req.user.district?._id || req.user.district;
     const panchayatId = req.user.panchayat?._id || req.user.panchayat;
-    const [blocks, pollingCenters, pollingBooths, wards, villages] = await Promise.all([
+    const [blocks, gramPanchayats, pollingCenters, pollingBooths, wards, villages] = await Promise.all([
       Block.find({ district: districtId }).sort({ name: 1 }),
+      GramPanchayat.find({ district: districtId }).sort({ name: 1 }),
       PollingCenter.find({ panchayat: panchayatId }).sort({ name: 1 }),
       PollingBooth.find({ panchayat: panchayatId }).sort({ name: 1 }),
       Ward.find({ panchayat: panchayatId }).sort({ wardNumber: 1 }),
       Village.find({ panchayat: panchayatId }).sort({ name: 1 }),
     ]);
-    res.json({ blocks, pollingCenters, pollingBooths, wards, villages });
+    res.json({ blocks, gramPanchayats, pollingCenters, pollingBooths, wards, villages });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

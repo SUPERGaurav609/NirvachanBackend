@@ -492,11 +492,11 @@ router.get('/panchayats', async (req, res) => {
 
 router.post('/panchayats', async (req, res) => {
   try {
-    const { name, code, district } = req.body;
+    const { name, code, district, signature } = req.body;
     if (!name || !district) {
       return res.status(400).json({ message: 'Panchayat name and district are required' });
     }
-    const created = await Panchayat.create({ name, code, district, createdBy: req.user._id });
+    const created = await Panchayat.create({ name, code, district, signature: signature || '', createdBy: req.user._id });
     const populated = await created.populate('district', 'name code');
     res.status(201).json(populated);
   } catch (error) {
@@ -506,10 +506,12 @@ router.post('/panchayats', async (req, res) => {
 
 router.put('/panchayats/:id', async (req, res) => {
   try {
-    const { name, code, district } = req.body;
+    const { name, code, district, signature } = req.body;
+    const updateData = { name, code, district };
+    if (signature !== undefined) updateData.signature = signature;
     const updated = await Panchayat.findByIdAndUpdate(
       req.params.id,
-      { name, code, district },
+      updateData,
       { new: true, runValidators: true }
     ).populate('district', 'name code');
     if (!updated) return res.status(404).json({ message: 'Panchayat not found' });

@@ -108,6 +108,7 @@ router.get('/nirvachan-data', async (req, res) => {
       filter.$or = [
         { voterName: { $regex: req.query.search, $options: 'i' } },
         { epicNumber: { $regex: req.query.search, $options: 'i' } },
+        { houseNumber: { $regex: req.query.search, $options: 'i' } },
         { relativeName: { $regex: req.query.search, $options: 'i' } },
       ];
     }

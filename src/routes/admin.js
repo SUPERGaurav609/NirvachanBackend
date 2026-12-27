@@ -33,10 +33,16 @@ const storage = multer.diskStorage({
 const upload = multer({
   storage,
   fileFilter: (req, file, cb) => {
-    if (file.mimetype === 'application/pdf') {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (
+      file.mimetype === 'application/pdf' ||
+      ext === '.xlsx' ||
+      ext === '.xls' ||
+      ext === '.csv'
+    ) {
       cb(null, true);
     } else {
-      cb(new Error('Only PDF files are allowed'), false);
+      cb(new Error('Only PDF, Excel (.xlsx, .xls), or CSV files are allowed'), false);
     }
   },
   limits: { fileSize: 20 * 1024 * 1024 },
@@ -721,55 +727,107 @@ router.post('/bulk-uploads', upload.single('pdf'), async (req, res) => {
     let extractedPages = 0;
     let extractedTextPreview = '';
     let recordsImported = 0;
+    const ext = path.extname(req.file.originalname).toLowerCase();
 
-    try {
-      const pdfParse = (await import('pdf-parse/lib/pdf-parse.js')).default;
-      const dataBuffer = fs.readFileSync(req.file.path);
-      const pdfData = await pdfParse(dataBuffer);
-      extractedPages = pdfData.numpages || 0;
-      const rawText = (pdfData.text || '').trim();
-      extractedTextPreview = rawText.slice(0, 600);
+    if (ext === '.xlsx' || ext === '.xls' || ext === '.csv') {
+      if (!district || !panchayat) {
+        return res.status(400).json({ message: 'Please select District and Tahsil before uploading Excel/CSV' });
+      }
+      const XLSX = (await import('xlsx')).default || (await import('xlsx'));
+      const workbook = XLSX.readFile(req.file.path);
+      const sheetName = workbook.SheetNames[0];
+      const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { defval: '' });
+      extractedPages = workbook.SheetNames.length;
 
-      // Extract voter rows: <serial> <houseNo> <name> <relativeName> <gender> <age>
-      if (district && panchayat && rawText) {
-        const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-        const docs = [];
-        for (const line of lines) {
-          const match = line.match(/^(\d+)\s+(\S+)\s+(.+?)\s+(\S{1,4})\s+(\d{2,3})$/);
-          if (match) {
-            const parts = match[3].trim().split(/\s+/);
-            const mid = Math.ceil(parts.length / 2);
-            const voterName = parts.slice(0, mid).join(' ');
-            const relativeName = parts.slice(mid).join(' ');
-            const gRaw = match[4];
-            const gender = gRaw === 'पु' || gRaw === 'M' || gRaw === 'Male' || gRaw.includes('č') ? 'Male' : 'Female';
-            docs.push({
-              voterName: voterName || match[3],
-              relativeName,
-              houseNumber: match[2],
-              gender,
-              age: Math.max(18, Math.min(120, Number(match[5]) || 18)),
-              actionType: 'NEW_ADD',
-              status: 'APPROVED',
-              district,
-              panchayat,
-              block: block || null,
-              gramPanchayat: gramPanchayat || null,
-              pollingCenter: pollingCenter || null,
-              pollingBooth: pollingBooth || null,
-              ward: ward || null,
-              village: village || null,
-              addedBy: req.user._id,
-            });
+      const docs = [];
+      for (const row of rows) {
+        const keys = Object.keys(row);
+        const getVal = (patterns) => {
+          const k = keys.find((key) => patterns.some((p) => key.toLowerCase().includes(p)));
+          return k ? String(row[k]).trim() : '';
+        };
+        const voterName = getVal(['निर्वाचक', 'elector', 'name', 'नाम']);
+        if (!voterName) continue;
+        const relativeName = getVal(['पिता', 'पति', 'माता', 'relative']);
+        const houseNumber = getVal(['मकान', 'house']);
+        const gRaw = getVal(['लिंग', 'gender']);
+        const gender = gRaw === 'पु' || gRaw.toLowerCase().startsWith('m') ? 'Male' : gRaw === 'म' || gRaw.toLowerCase().startsWith('f') ? 'Female' : 'Other';
+        const ageVal = Number(getVal(['आयु', 'age'])) || 18;
+
+        docs.push({
+          voterName,
+          relativeName,
+          houseNumber,
+          gender,
+          age: Math.max(18, Math.min(120, ageVal)),
+          actionType: 'NEW_ADD',
+          status: 'APPROVED',
+          district,
+          panchayat,
+          block: block || null,
+          gramPanchayat: gramPanchayat || null,
+          pollingCenter: pollingCenter || null,
+          pollingBooth: pollingBooth || null,
+          ward: ward || null,
+          village: village || null,
+          addedBy: req.user._id,
+        });
+      }
+
+      if (docs.length > 0) {
+        await NirvachanData.insertMany(docs);
+        recordsImported = docs.length;
+      }
+      extractedTextPreview = `Excel/CSV imported: ${recordsImported} records.`;
+    } else {
+      try {
+        const pdfParse = (await import('pdf-parse/lib/pdf-parse.js')).default;
+        const dataBuffer = fs.readFileSync(req.file.path);
+        const pdfData = await pdfParse(dataBuffer);
+        extractedPages = pdfData.numpages || 0;
+        const rawText = (pdfData.text || '').trim();
+        extractedTextPreview = rawText.slice(0, 600);
+
+        if (district && panchayat && rawText) {
+          const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+          const docs = [];
+          for (const line of lines) {
+            const match = line.match(/^(\d+)\s+(\S+)\s+(.+?)\s+(\S{1,4})\s+(\d{2,3})$/);
+            if (match) {
+              const parts = match[3].trim().split(/\s+/);
+              const mid = Math.ceil(parts.length / 2);
+              const voterName = parts.slice(0, mid).join(' ');
+              const relativeName = parts.slice(mid).join(' ');
+              const gRaw = match[4];
+              const gender = gRaw === 'पु' || gRaw === 'M' || gRaw === 'Male' || gRaw.includes('č') ? 'Male' : 'Female';
+              docs.push({
+                voterName: voterName || match[3],
+                relativeName,
+                houseNumber: match[2],
+                gender,
+                age: Math.max(18, Math.min(120, Number(match[5]) || 18)),
+                actionType: 'NEW_ADD',
+                status: 'APPROVED',
+                district,
+                panchayat,
+                block: block || null,
+                gramPanchayat: gramPanchayat || null,
+                pollingCenter: pollingCenter || null,
+                pollingBooth: pollingBooth || null,
+                ward: ward || null,
+                village: village || null,
+                addedBy: req.user._id,
+              });
+            }
+          }
+          if (docs.length > 0) {
+            await NirvachanData.insertMany(docs);
+            recordsImported = docs.length;
           }
         }
-        if (docs.length > 0) {
-          await NirvachanData.insertMany(docs);
-          recordsImported = docs.length;
-        }
+      } catch {
+        extractedTextPreview = 'PDF uploaded successfully (text preview unavailable).';
       }
-    } catch {
-      extractedTextPreview = 'PDF uploaded successfully (text preview unavailable).';
     }
 
     const record = await BulkUpload.create({

@@ -850,7 +850,7 @@ router.post('/bulk-uploads', upload.single('pdf'), async (req, res) => {
       .populate('village', 'name')
       .populate('uploadedBy', 'name email');
 
-    res.status(201).json(populated);
+    res.status(201).json({ ...populated.toObject(), importedRecords: typeof docs !== 'undefined' ? docs : [] });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
